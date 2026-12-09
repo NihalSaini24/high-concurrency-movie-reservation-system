@@ -49,25 +49,14 @@
         <div class="legend">
           <span><i class="seat-dot available"></i>Available</span>
           <span><i class="seat-dot selected"></i>Selected</span>
-          <span><i class="seat-dot mine"></i>Yours</span>
-          <span><i class="seat-dot held"></i>Held by someone</span>
+          <span><i class="seat-dot mine"></i>Your seats</span>
+          <span><i class="seat-dot held"></i>Being booked</span>
           <span><i class="seat-dot booked"></i>Booked</span>
         </div>
 
         <div class="action-bar">
           <div id="selection-text" class="muted">Select seats to continue</div>
-          <button class="btn primary" id="hold-btn" disabled>Hold seats</button>
-        </div>
-      </div>
-
-      <div id="hold-panel" class="hold-panel" hidden>
-        <div>
-          <strong>Seats held for you:</strong> <span id="hold-seats"></span>
-          <div class="muted">Complete your booking within <span id="countdown" class="countdown"></span></div>
-        </div>
-        <div class="hold-actions">
-          <button class="btn ghost" id="cancel-hold-btn">Release</button>
-          <button class="btn primary" id="confirm-btn">Confirm &amp; pay <span id="hold-total"></span></button>
+          <button class="btn primary" id="book-btn" type="button" disabled>Book now</button>
         </div>
       </div>
     </section>
@@ -92,6 +81,30 @@
         <button class="btn primary" id="race-run" type="button">Run race</button>
       </menu>
     </form>
+  </dialog>
+
+  <dialog id="ticket-dialog" class="ticket-dialog">
+    <div class="ticket">
+      <div class="ticket-head">
+        <div class="ticket-check">✓</div>
+        <h3>Tickets booked!</h3>
+        <p class="muted">Your seats are confirmed. Enjoy the movie 🍿</p>
+      </div>
+      <div class="ticket-body">
+        <div class="ticket-title" id="ticket-movie"></div>
+        <dl class="ticket-grid">
+          <div><dt>Date &amp; time</dt><dd id="ticket-when"></dd></div>
+          <div><dt>Screen</dt><dd id="ticket-screen"></dd></div>
+          <div><dt>Seats</dt><dd id="ticket-seats"></dd></div>
+          <div><dt>Total paid</dt><dd id="ticket-total"></dd></div>
+        </dl>
+      </div>
+      <div class="ticket-stub">
+        <span class="muted">Booking ref</span>
+        <strong id="ticket-ref"></strong>
+      </div>
+      <button class="btn primary ticket-done" id="ticket-close" type="button">Done</button>
+    </div>
   </dialog>
 
   <div id="toasts" class="toasts"></div>

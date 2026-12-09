@@ -98,6 +98,47 @@ async def seat_map(show_id: int, service: Service):
     ]
 
 
+async def with_seat_labels(session: AsyncSession, bookings: list[Booking]) -> list[BookingOut]:
+    """Attach human-readable seat labels (e.g. "A5") to bookings."""
+    seat_ids = {sid for b in bookings for sid in b.seat_ids}
+    labels: dict[int, str] = {}
+    if seat_ids:
+        async with session.begin():
+            rows = await session.execute(select(Seat.id, Seat.row_label, Seat.number).where(Seat.id.in_(seat_ids)))
+            labels = {sid: f"{row}{num}" for sid, row, num in rows}
+    return [
+        BookingOut.model_validate(b).model_copy(update={"seat_labels": [labels.get(i, f"#{i}") for i in b.seat_ids]})
+        for b in bookings
+    ]
+
+
+IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)]
+
+
+@router.post(
+    "/shows/{show_id}/bookings",
+    response_model=BookingOut,
+    status_code=status.HTTP_201_CREATED,
+    tags=["booking"],
+    responses={409: {"description": "Seats taken or under contention"}},
+)
+async def book_now(
+    show_id: int,
+    body: HoldRequest,
+    user_id: UserId,
+    service: Service,
+    response: Response,
+    idempotency_key: IdempotencyKey = None,
+):
+    """Book seats in one step (hold + confirm). All-or-nothing; returns a CONFIRMED booking."""
+    booking, created = await service.book(
+        show_id=show_id, user_id=user_id, seat_ids=body.seat_ids, idempotency_key=idempotency_key
+    )
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return (await with_seat_labels(service.session, [booking]))[0]
+
+
 @router.post(
     "/shows/{show_id}/holds",
     response_model=BookingOut,
@@ -111,30 +152,34 @@ async def hold_seats(
     user_id: UserId,
     service: Service,
     response: Response,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)] = None,
+    idempotency_key: IdempotencyKey = None,
 ):
-    """Atomically hold all requested seats (all-or-nothing) for `HOLD_TTL_SECONDS`."""
+    """Two-step flow, step 1: hold all requested seats (all-or-nothing) for `HOLD_TTL_SECONDS`."""
     booking, created = await service.hold_seats(
         show_id=show_id, user_id=user_id, seat_ids=body.seat_ids, idempotency_key=idempotency_key
     )
     if not created:
         response.status_code = status.HTTP_200_OK
-    return booking
+    return (await with_seat_labels(service.session, [booking]))[0]
 
 
 @router.post("/bookings/{booking_id}/confirm", response_model=BookingOut, tags=["booking"])
 async def confirm_booking(booking_id: uuid.UUID, user_id: UserId, service: Service):
-    return await service.confirm(booking_id, user_id)
+    """Two-step flow, step 2: turn a hold into a confirmed booking."""
+    booking = await service.confirm(booking_id, user_id)
+    return (await with_seat_labels(service.session, [booking]))[0]
 
 
 @router.post("/bookings/{booking_id}/cancel", response_model=BookingOut, tags=["booking"])
 async def cancel_booking(booking_id: uuid.UUID, user_id: UserId, service: Service):
-    return await service.cancel(booking_id, user_id)
+    booking = await service.cancel(booking_id, user_id)
+    return (await with_seat_labels(service.session, [booking]))[0]
 
 
 @router.get("/bookings/{booking_id}", response_model=BookingOut, tags=["booking"])
 async def get_booking(booking_id: uuid.UUID, user_id: UserId, service: Service):
-    return await service.get_booking(booking_id, user_id)
+    booking = await service.get_booking(booking_id, user_id)
+    return (await with_seat_labels(service.session, [booking]))[0]
 
 
 @router.get("/bookings", response_model=list[BookingOut], tags=["booking"])
@@ -143,7 +188,8 @@ async def my_bookings(user_id: UserId, session: Session):
         result = await session.execute(
             select(Booking).where(Booking.user_id == user_id).order_by(Booking.created_at.desc()).limit(50)
         )
-        return list(result.scalars())
+        bookings = list(result.scalars())
+    return await with_seat_labels(session, bookings)
 
 
 # ----------------------------------------------------------------------- listings

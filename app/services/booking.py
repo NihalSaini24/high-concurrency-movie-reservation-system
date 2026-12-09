@@ -98,6 +98,26 @@ class BookingService:
             raise
         return booking, True
 
+    # -------------------------------------------------------------- book now
+    async def book(
+        self,
+        *,
+        show_id: int,
+        user_id: str,
+        seat_ids: Sequence[int],
+        idempotency_key: str | None = None,
+    ) -> tuple[Booking, bool]:
+        """
+        One-step booking: hold + confirm. Safe because once the hold commits, the seats
+        belong to this booking and nobody else can take them before the confirm.
+        """
+        booking, created = await self.hold_seats(
+            show_id=show_id, user_id=user_id, seat_ids=seat_ids, idempotency_key=idempotency_key
+        )
+        if booking.status == BookingStatus.PENDING:
+            booking = await self.confirm(booking.id, user_id)
+        return booking, created
+
     # --------------------------------------------------------------- confirm
     async def confirm(self, booking_id: uuid.UUID, user_id: str) -> Booking:
         booking = await self._load_owned(booking_id, user_id)

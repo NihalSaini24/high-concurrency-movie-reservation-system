@@ -115,7 +115,7 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
 .booking .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .booking .title { font-weight: 600; font-size: 14px; }
 .status { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
-.status.CONFIRMED { background: rgba(62,207,142,.15); color: var(--mine); }
+.status.BOOKED, .status.CONFIRMED { background: rgba(62,207,142,.15); color: var(--mine); }
 .status.PENDING { background: rgba(245,197,66,.15); color: var(--accent); }
 .status.CANCELLED, .status.EXPIRED { background: rgba(138,144,162,.15); color: var(--muted); }
 .booking .row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
@@ -136,3 +136,35 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 .toast { background: var(--panel-2); border: 1px solid var(--border); border-left: 4px solid var(--mine); padding: 10px 14px; border-radius: 8px; max-width: 360px; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.4); animation: slide .2s; }
 .toast.error { border-left-color: var(--danger); }
 @keyframes slide { from { transform: translateY(10px); opacity: 0; } }
+
+/* ticket confirmation */
+.ticket-dialog { padding: 0; width: min(420px, 92vw); overflow: visible; }
+.ticket { padding: 26px 24px 22px; }
+.ticket-head { text-align: center; margin-bottom: 18px; }
+.ticket-check {
+  width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%;
+  background: rgba(62,207,142,.15); color: var(--mine); font-size: 28px; font-weight: 800;
+  display: grid; place-items: center; animation: pop .35s ease-out;
+}
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.ticket-head h3 { font-size: 22px; }
+.ticket-body { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px 10px 0 0; padding: 16px; }
+.ticket-title { font-size: 18px; font-weight: 700; margin-bottom: 12px; }
+.ticket-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; }
+.ticket-grid dt { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ticket-grid dd { margin: 2px 0 0; font-weight: 600; }
+.ticket-stub {
+  display: flex; justify-content: space-between; align-items: center; padding: 12px 16px;
+  background: var(--panel-2); border: 1px solid var(--border); border-top: 2px dashed var(--border);
+  border-radius: 0 0 10px 10px; font-family: ui-monospace, Menlo, monospace;
+}
+.ticket-stub strong { color: var(--accent); letter-spacing: .08em; }
+.ticket-done { width: 100%; margin-top: 18px; padding: 11px; }
+
+.booking .seats { margin-top: 4px; font-weight: 600; }
+.btn.busy { position: relative; color: transparent !important; }
+.btn.busy::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px;
+  border: 2px solid var(--accent-text); border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }

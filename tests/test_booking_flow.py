@@ -110,3 +110,27 @@ async def test_version_column_fences_stale_writer(make_client):
                 raise AssertionError("stale write was not fenced")
             except StaleDataError:
                 await stale.rollback()
+
+
+async def test_book_now_confirms_in_one_step(client):
+    show_id, seats = await create_show(client, price_cents=1000)
+    h = {"X-User-Id": "dana", "Idempotency-Key": "k1"}
+
+    r = await client.post(f"/shows/{show_id}/bookings", json={"seat_ids": seats[:2]}, headers=h)
+    assert r.status_code == 201
+    b = r.json()
+    assert b["status"] == "CONFIRMED" and b["total_cents"] == 2000
+    assert b["seat_labels"] == ["A1", "A2"]
+
+    # Retry with the same idempotency key returns the same booking, no double booking.
+    again = await client.post(f"/shows/{show_id}/bookings", json={"seat_ids": seats[:2]}, headers=h)
+    assert again.status_code == 200 and again.json()["id"] == b["id"]
+
+    seat_map = {s["seat_id"]: s["status"] for s in (await client.get(f"/shows/{show_id}/seats")).json()}
+    assert seat_map[seats[0]] == seat_map[seats[1]] == "BOOKED"
+
+    mine = (await client.get("/bookings", headers={"X-User-Id": "dana"})).json()
+    assert [m["id"] for m in mine] == [b["id"]] and mine[0]["seat_labels"] == ["A1", "A2"]
+
+    r = await client.post(f"/shows/{show_id}/bookings", json={"seat_ids": [seats[1]]}, headers={"X-User-Id": "eve"})
+    assert r.status_code == 409

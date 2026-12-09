@@ -107,3 +107,14 @@ async def test_released_seat_race_after_cancel(client):
 
     responses = await asyncio.gather(*(hold(client, show_id, f"user-{i}", [seats[0]]) for i in range(50)))
     assert Counter(r.status_code for r in responses) == {201: 1, 409: 49}
+
+
+async def test_book_now_race_exactly_one_winner(client):
+    show_id, seats = await create_show(client)
+    responses = await asyncio.gather(
+        *(client.post(f"/shows/{show_id}/bookings", json={"seat_ids": [seats[3]]}, headers={"X-User-Id": f"u{i}"})
+          for i in range(60))
+    )
+    assert Counter(r.status_code for r in responses) == {201: 1, 409: 59}
+    winner = next(r.json() for r in responses if r.status_code == 201)
+    assert winner["status"] == "CONFIRMED"

@@ -80,6 +80,14 @@ def create_app(settings: Settings | None = None, redis: Redis | None = None) -> 
     # Web UI: a single static page that talks to the JSON API above.
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+    @app.middleware("http")
+    async def no_stale_ui(request, call_next):
+        # Make browsers revalidate the UI files so a rebuilt app never runs an old cached script.
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     @app.get("/", include_in_schema=False)
     async def index():
         return FileResponse(STATIC_DIR / "index.html")

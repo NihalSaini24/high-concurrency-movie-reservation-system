@@ -62,6 +62,7 @@ class BookingOut(BaseModel):
     total_cents: int
     expires_at: datetime
     created_at: datetime | None = None
+    seat_labels: list[str] = []
 
 
 class ShowListing(BaseModel):
