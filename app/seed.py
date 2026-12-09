@@ -57,11 +57,13 @@ async def seed_demo_data(session: AsyncSession) -> bool:
         today = now.replace(hour=0, minute=0, second=0, microsecond=0)
         for i, movie in enumerate(movies):
             screen = screens[i % len(screens)]
+            # Movies sharing a screen are staggered by 3h (longer than any film) so they never overlap.
+            stagger = 3 * (i // len(screens))
             for j, (days, hour) in enumerate(SHOW_HOURS[i % 2 :: 2]):
                 show = Show(
                     movie_id=movie.id,
                     screen_id=screen.id,
-                    starts_at=today + timedelta(days=days + j, hours=hour),
+                    starts_at=today + timedelta(days=days + j, hours=hour + stagger),
                     price_cents=1200 + 300 * (i % 3),
                 )
                 session.add(show)
