@@ -62,3 +62,16 @@ class BookingOut(BaseModel):
     total_cents: int
     expires_at: datetime
     created_at: datetime | None = None
+
+
+class ShowListing(BaseModel):
+    id: int
+    movie_id: int
+    movie_title: str
+    duration_minutes: int
+    screen_id: int
+    screen_name: str
+    starts_at: datetime
+    price_cents: int
+    seats_total: int
+    seats_available: int

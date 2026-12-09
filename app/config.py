@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     # still treated as available lazily, so correctness never depends on the sweeper).
     sweep_interval_seconds: float = 30
 
+    # Load a few demo movies/shows on startup when there are no upcoming shows.
+    seed_demo_data: bool = True
+
     db_pool_size: int = 20
     db_max_overflow: int = 30
 

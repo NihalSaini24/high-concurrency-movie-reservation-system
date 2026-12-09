@@ -12,25 +12,37 @@ strategies with one setting:
 ## Quick start
 
 ```bash
-docker compose up --build                       # API (4 workers) + Postgres + Redis
-LOCK_STRATEGY=redis docker compose up --build   # same, using Redis locks
-
-python scripts/load_test.py --users 500 --seats 2   # 500 users race for the same 2 seats
-# status codes: {201: 1, 409: 499} … OK - exactly one winner
+docker compose up -d --build                       # API (4 workers) + Postgres + Redis, in the background
+LOCK_STRATEGY=redis docker compose up -d --build   # same, using Redis locks
+docker compose down                                # stop everything
 ```
 
-Interactive API docs: http://localhost:8000/docs
+Then open **http://localhost:8000** for the web app. On first start it loads some demo movies
+and shows (turn this off with `SEED_DEMO_DATA=false`).
+
+- **Book seats:** pick a show, click seats, then **Hold seats**. Confirm before the countdown runs out.
+- **See the locking work:** open the page in two browser windows, give each a different
+  name in *Signed in as*, and try to grab the same seat. The seat map refreshes every 2 seconds.
+- **⚡ Race test:** sends up to 200 truly simultaneous requests for one seat (fired from the
+  server, because a browser only sends about 6 requests at a time) and shows that exactly one wins.
+- API docs: http://localhost:8000/docs
+
+From the command line: `python scripts/load_test.py --users 500 --seats 2` sends 500
+concurrent HTTP requests at the same 2 seats.
 
 ## API
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/` | Web UI |
+| GET | `/shows`, `/movies` | Upcoming shows with live seat counts, and the movie list |
 | POST | `/movies`, `/screens`, `/shows` | Admin setup. Creating a show also creates one `show_seats` row per seat |
 | GET | `/shows/{id}/seats` | Seat map. It is a plain read, so it never waits on bookings in progress |
 | POST | `/shows/{id}/holds` | Hold `seat_ids` for `HOLD_TTL_SECONDS`. You get all the seats or none. Returns `201`, or `409` with the seats that are taken |
 | POST | `/bookings/{id}/confirm` | Turns HELD into BOOKED (this is where payment would happen). Returns `410` if the hold has expired |
 | POST | `/bookings/{id}/cancel` | Releases the seats |
-| GET | `/bookings/{id}` | Booking status |
+| GET | `/bookings/{id}`, `/bookings` | One booking's status, or the caller's bookings |
+| POST | `/shows/{id}/race` | Demo: N simultaneous holds on one seat from the server side. Reports the outcome, then releases the seat |
 
 The caller is identified by the `X-User-Id` header, which stands in for real auth.
 `POST /holds` accepts an `Idempotency-Key` header, so a client can retry safely: concurrent
@@ -116,6 +128,7 @@ async with locker.guard(show_id, seat_ids):        # Redis: distributed lock. Pe
 | `PG_LOCK_TIMEOUT_MS` | `3000` | longest wait for a row lock |
 | `REDIS_LOCK_TTL_MS` / `REDIS_LOCK_WAIT_MS` | `10000` / `3000` | lock lease / longest wait to get the lock |
 | `SWEEP_INTERVAL_SECONDS` | `30` | `0` turns the sweeper off |
+| `SEED_DEMO_DATA` | `true` | load demo movies and shows when there are no upcoming shows |
 
 ## Tests
 

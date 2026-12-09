@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CineLock · Movie Reservations</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🎬 <span>CineLock</span></div>
+    <div class="topbar-right">
+      <span class="badge" id="strategy" title="Locking strategy used by the server">…</span>
+      <label class="user">
+        Signed in as
+        <input id="user" maxlength="64" spellcheck="false" />
+      </label>
+      <a class="link" href="/docs" target="_blank">API docs ↗</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="shows">
+      <h2>Now showing</h2>
+      <div id="show-list" class="show-list"><p class="muted">Loading shows…</p></div>
+    </aside>
+
+    <section class="stage">
+      <div id="empty-stage" class="empty">
+        <h1>Pick a show to see the seats</h1>
+        <p class="muted">Tip: open this page in two browser windows with different names and try to grab
+          the same seat. Only one of you will get it.</p>
+      </div>
+
+      <div id="show-view" hidden>
+        <div class="show-head">
+          <div>
+            <h1 id="show-title"></h1>
+            <p class="muted" id="show-meta"></p>
+          </div>
+          <button class="btn ghost" id="race-btn" title="Fire many simultaneous requests at one seat">
+            ⚡ Race test
+          </button>
+        </div>
+
+        <div class="screen-wrap"><div class="screen">SCREEN</div></div>
+        <div id="seat-grid" class="seat-grid"></div>
+
+        <div class="legend">
+          <span><i class="seat-dot available"></i>Available</span>
+          <span><i class="seat-dot selected"></i>Selected</span>
+          <span><i class="seat-dot mine"></i>Yours</span>
+          <span><i class="seat-dot held"></i>Held by someone</span>
+          <span><i class="seat-dot booked"></i>Booked</span>
+        </div>
+
+        <div class="action-bar">
+          <div id="selection-text" class="muted">Select seats to continue</div>
+          <button class="btn primary" id="hold-btn" disabled>Hold seats</button>
+        </div>
+      </div>
+
+      <div id="hold-panel" class="hold-panel" hidden>
+        <div>
+          <strong>Seats held for you:</strong> <span id="hold-seats"></span>
+          <div class="muted">Complete your booking within <span id="countdown" class="countdown"></span></div>
+        </div>
+        <div class="hold-actions">
+          <button class="btn ghost" id="cancel-hold-btn">Release</button>
+          <button class="btn primary" id="confirm-btn">Confirm &amp; pay <span id="hold-total"></span></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="bookings">
+      <h2>My bookings</h2>
+      <div id="booking-list"><p class="muted">No bookings yet.</p></div>
+    </aside>
+  </main>
+
+  <dialog id="race-dialog">
+    <form method="dialog">
+      <h3>⚡ Concurrency race test</h3>
+      <p class="muted">Sends many <em>simultaneous</em> requests from different users, all trying to hold the
+        <strong>same seat</strong>. The server must let exactly one through.</p>
+      <label>Number of simultaneous users
+        <input id="race-users" type="number" min="2" max="200" value="100" />
+      </label>
+      <div id="race-result" class="race-result"></div>
+      <menu>
+        <button class="btn ghost" value="close">Close</button>
+        <button class="btn primary" id="race-run" type="button">Run race</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

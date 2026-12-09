@@ -58,6 +58,7 @@ def make_client(database_url, redis_client):
             database_url=database_url,
             lock_strategy=strategy,
             sweep_interval_seconds=0,
+            seed_demo_data=False,
             db_pool_size=20,
             db_max_overflow=20,
             **overrides,

@@ -1,14 +1,20 @@
+import asyncio
 import string
+import time
 import uuid
+from collections import Counter
 from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Request, Response, status
-from sqlalchemy import insert, select
+from pydantic import BaseModel, Field
+from sqlalchemy import and_, func, insert, or_, select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.exc import StaleDataError
 
-from app.errors import NotFound
-from app.models import Movie, Screen, Seat, Show, ShowSeat
+from app.errors import DomainError, NotFound
+from app.models import Booking, Movie, Screen, Seat, SeatStatus, Show, ShowSeat
 from app.schemas import (
     BookingOut,
     HoldRequest,
@@ -18,9 +24,10 @@ from app.schemas import (
     ScreenOut,
     SeatOut,
     ShowIn,
+    ShowListing,
     ShowOut,
 )
-from app.services.booking import BookingService
+from app.services.booking import BookingService, utcnow
 
 router = APIRouter()
 
@@ -128,3 +135,111 @@ async def cancel_booking(booking_id: uuid.UUID, user_id: UserId, service: Servic
 @router.get("/bookings/{booking_id}", response_model=BookingOut, tags=["booking"])
 async def get_booking(booking_id: uuid.UUID, user_id: UserId, service: Service):
     return await service.get_booking(booking_id, user_id)
+
+
+@router.get("/bookings", response_model=list[BookingOut], tags=["booking"])
+async def my_bookings(user_id: UserId, session: Session):
+    async with session.begin():
+        result = await session.execute(
+            select(Booking).where(Booking.user_id == user_id).order_by(Booking.created_at.desc()).limit(50)
+        )
+        return list(result.scalars())
+
+
+# ----------------------------------------------------------------------- listings
+@router.get("/movies", response_model=list[MovieOut], tags=["catalogue"])
+async def list_movies(session: Session):
+    async with session.begin():
+        return list((await session.execute(select(Movie).order_by(Movie.title))).scalars())
+
+
+@router.get("/shows", response_model=list[ShowListing], tags=["catalogue"])
+async def list_shows(session: Session):
+    """Upcoming shows with live seat availability (expired holds count as available)."""
+    now = utcnow()
+    available = or_(
+        ShowSeat.status == SeatStatus.AVAILABLE,
+        and_(ShowSeat.status == SeatStatus.HELD, ShowSeat.held_until <= now),
+    )
+    stmt = (
+        select(
+            Show,
+            Movie,
+            Screen.name,
+            func.count(ShowSeat.seat_id),
+            func.count(ShowSeat.seat_id).filter(available),
+        )
+        .join(Movie, Movie.id == Show.movie_id)
+        .join(Screen, Screen.id == Show.screen_id)
+        .join(ShowSeat, ShowSeat.show_id == Show.id)
+        .where(Show.starts_at > now)
+        .group_by(Show.id, Movie.id, Screen.name)
+        .order_by(Show.starts_at)
+    )
+    async with session.begin():
+        rows = (await session.execute(stmt)).all()
+    return [
+        ShowListing(
+            id=show.id,
+            movie_id=movie.id,
+            movie_title=movie.title,
+            duration_minutes=movie.duration_minutes,
+            screen_id=show.screen_id,
+            screen_name=screen_name,
+            starts_at=show.starts_at,
+            price_cents=show.price_cents,
+            seats_total=total,
+            seats_available=free,
+        )
+        for show, movie, screen_name, total, free in rows
+    ]
+
+
+# ----------------------------------------------------------------------- demo
+class RaceRequest(BaseModel):
+    seat_id: int
+    users: int = Field(50, ge=2, le=200)
+
+
+@router.post("/shows/{show_id}/race", tags=["demo"])
+async def race_demo(show_id: int, body: RaceRequest, request: Request):
+    """
+    Demo: N different users try to hold the SAME seat at the same instant (true concurrency,
+    each with its own DB connection). Exactly one must win. The winner's hold is then released.
+    """
+    state = request.app.state
+    tag = uuid.uuid4().hex[:4]
+    start = asyncio.Event()
+
+    async def attempt(i: int) -> tuple[str, Booking | None]:
+        async with state.sessionmaker() as session:
+            service = BookingService(session, state.locker, state.settings)
+            await start.wait()  # release all attempts at once
+            try:
+                booking, _ = await service.hold_seats(
+                    show_id=show_id, user_id=f"racer-{tag}-{i}", seat_ids=[body.seat_id]
+                )
+                return "won", booking
+            except DomainError as e:
+                return ("rejected" if e.status_code == 409 else e.code), None
+            except (DBAPIError, StaleDataError):
+                return "rejected", None
+
+    tasks = [asyncio.create_task(attempt(i)) for i in range(1, body.users + 1)]
+    await asyncio.sleep(0.05)
+    t0 = time.perf_counter()
+    start.set()
+    results = await asyncio.gather(*tasks)
+    elapsed_ms = round((time.perf_counter() - t0) * 1000)
+
+    winners = [b for outcome, b in results if outcome == "won"]
+    for b in winners:  # put the seat back so the demo can be re-run
+        async with state.sessionmaker() as session:
+            await BookingService(session, state.locker, state.settings).cancel(b.id, b.user_id)
+
+    return {
+        "users": body.users,
+        "elapsed_ms": elapsed_ms,
+        "outcomes": dict(Counter(outcome for outcome, _ in results)),
+        "winners": [b.user_id for b in winners],
+    }

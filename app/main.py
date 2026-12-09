@@ -1,9 +1,12 @@
 import asyncio
 import contextlib
 import logging
+from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm.exc import StaleDataError
@@ -13,7 +16,10 @@ from app.config import LockStrategy, Settings, get_settings
 from app.db import create_schema, make_engine, make_sessionmaker
 from app.errors import DomainError, dbapi_error_handler, domain_error_handler, stale_data_handler
 from app.locking import PessimisticLocker, RedisLocker
+from app.seed import seed_demo_data
 from app.services.booking import sweep_expired_holds
+
+STATIC_DIR = Path(__file__).parent / "static"
 
 log = logging.getLogger("reservations")
 
@@ -38,6 +44,10 @@ def create_app(settings: Settings | None = None, redis: Redis | None = None) -> 
         await create_schema(engine)
         app.state.settings = settings
         app.state.sessionmaker = make_sessionmaker(engine)
+        if settings.seed_demo_data:
+            async with app.state.sessionmaker() as session:
+                if await seed_demo_data(session):
+                    log.info("seeded demo movies and shows")
 
         owned_redis = None
         if settings.lock_strategy == LockStrategy.REDIS:
@@ -66,6 +76,13 @@ def create_app(settings: Settings | None = None, redis: Redis | None = None) -> 
     app.add_exception_handler(DomainError, domain_error_handler)
     app.add_exception_handler(StaleDataError, stale_data_handler)
     app.add_exception_handler(DBAPIError, dbapi_error_handler)
+
+    # Web UI: a single static page that talks to the JSON API above.
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    @app.get("/", include_in_schema=False)
+    async def index():
+        return FileResponse(STATIC_DIR / "index.html")
 
     @app.get("/health", tags=["ops"])
     async def health():
