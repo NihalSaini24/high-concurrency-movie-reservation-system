@@ -61,6 +61,14 @@ function errorMessage(res) {
   return d.message || d.detail || `Something went wrong (${res.status}).`;
 }
 
+// Unique id for the Idempotency-Key header. crypto.randomUUID() only exists on "secure"
+// origins (https, localhost), so it is missing on http://0.0.0.0:8000 or a LAN IP;
+// crypto.getRandomValues() works everywhere.
+function newRequestId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 // Run an async action from a button: blocks double clicks and shows a spinner meanwhile.
 async function busy(button, action) {
   if (button.dataset.busy) return;
@@ -70,6 +78,10 @@ async function busy(button, action) {
   button.disabled = true;
   try {
     await action();
+  } catch (err) {
+    // Never fail silently: a click that breaks must tell the user.
+    console.error(err);
+    toast(`Something went wrong: ${err.message || err}. Please reload the page and try again.`, true);
   } finally {
     delete button.dataset.busy;
     button.classList.remove("busy");
@@ -246,7 +258,7 @@ async function bookNow() {
   if (!seatIds.length || !state.show) return;
   const show = state.show;
   // Idempotency key: a retried request (double click, flaky network) can never create a second booking.
-  const res = await api("POST", `/shows/${show.id}/bookings`, { body: { seat_ids: seatIds }, key: crypto.randomUUID() });
+  const res = await api("POST", `/shows/${show.id}/bookings`, { body: { seat_ids: seatIds }, key: newRequestId() });
   if (res.ok) {
     state.selected.clear();
     showTicket(res.data, show);
